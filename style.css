@@ -647,11 +647,17 @@ button {
 }
 
 .tt-event.child-daehyun {
+  background: var(--daehyun-bg);
+  border-color: var(--daehyun-border);
   border-left-color: var(--daehyun-color);
+  color: var(--daehyun-text);
 }
 
 .tt-event.child-woohyun {
+  background: var(--woohyun-bg);
+  border-color: var(--woohyun-border);
   border-left-color: var(--woohyun-color);
+  color: var(--woohyun-text);
 }
 
 .tt-event-top {

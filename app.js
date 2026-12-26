@@ -63,35 +63,51 @@
     return null;
   }
 
-  // 모든 학원이 가급적 서로 다른 바탕색을 갖도록 색상 맵 계산
+  function normalizeSubjectName(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  // 같은 과목명은 항상 같은 색, 다른 과목은 서로 다른 바탕색을 갖도록 색상 맵 계산
   function buildAcademyColorMap(academiesList) {
     const map = {};
+    const nameToTheme = {};
     const used = new Set();
 
-    // 1) 사용자가 직접 선택한 색상 우선 등록
+    // 1) 사용자가 직접 선택한 색상 우선 등록 (동일 과목명은 하나의 색상으로 통일)
     academiesList.forEach((a) => {
       if (a.color && SUBJECT_PALETTE_MAP[a.color]) {
-        map[a.id] = SUBJECT_PALETTE_MAP[a.color];
-        used.add(a.color);
+        const normName = normalizeSubjectName(a.name);
+        if (normName && nameToTheme[normName]) {
+          map[a.id] = nameToTheme[normName];
+          return;
+        }
+        const theme = SUBJECT_PALETTE_MAP[a.color];
+        map[a.id] = theme;
+        if (normName) nameToTheme[normName] = theme;
+        used.add(theme.key);
       }
     });
 
-    // 2) 미지정 학원은 과목 키워드 추천 -> 이미 쓰인 색이면 안 쓴 색으로 자동 배정
+    // 2) 미지정 학원은 동일 과목명 매칭 -> 키워드 추천 -> 안 쓴 색 순으로 자동 배정
     academiesList.forEach((a, idx) => {
       if (map[a.id]) return;
-      const guessed = guessColorKeyByName(a.name);
-      if (guessed && !used.has(guessed)) {
-        map[a.id] = SUBJECT_PALETTE_MAP[guessed];
-        used.add(guessed);
+      const normName = normalizeSubjectName(a.name);
+      if (normName && nameToTheme[normName]) {
+        map[a.id] = nameToTheme[normName];
         return;
       }
-      const unused = SUBJECT_PALETTE.find((p) => !used.has(p.key));
-      if (unused) {
-        map[a.id] = unused;
-        used.add(unused.key);
+
+      const guessed = guessColorKeyByName(a.name);
+      let chosen = null;
+      if (guessed && !used.has(guessed)) {
+        chosen = SUBJECT_PALETTE_MAP[guessed];
       } else {
-        map[a.id] = SUBJECT_PALETTE[idx % SUBJECT_PALETTE.length];
+        chosen = SUBJECT_PALETTE.find((p) => !used.has(p.key)) || SUBJECT_PALETTE[idx % SUBJECT_PALETTE.length];
       }
+
+      map[a.id] = chosen;
+      if (normName) nameToTheme[normName] = chosen;
+      used.add(chosen.key);
     });
 
     return map;
@@ -1149,7 +1165,8 @@ function jsonOut_(obj) {
   function renderWeeklyView() {
     const filtered = getFilteredAcademies();
     const sessions = getFlattenedSessions(filtered);
-    const colorMap = buildAcademyColorMap(state.academies);
+    const useSubjectColors = state.filterChild !== 'all';
+    const colorMap = useSubjectColors ? buildAcademyColorMap(filtered) : {};
 
     const visibleDays = WEEK_ORDER;
     const colTemplate = `52px repeat(${visibleDays.length}, minmax(76px, 1fr))`;
@@ -1213,14 +1230,17 @@ function jsonOut_(obj) {
         const leftPct = ev.colIdx * widthPct;
         const childName = CHILDREN[ev.child]?.name || ev.child;
         const isCompact = heightPx < 48 || ev.totalCols > 1;
-        const theme = colorMap[ev.academyId] || SUBJECT_PALETTE[0];
+        const theme = useSubjectColors ? (colorMap[ev.academyId] || SUBJECT_PALETTE[0]) : null;
+        const subjectStyle = theme
+          ? `background-color:${theme.bg}; border-top-color:${theme.border}; border-right-color:${theme.border}; border-bottom-color:${theme.border}; color:${theme.text};`
+          : '';
 
         blocksHtml += `
           <button
             type="button"
             class="tt-event child-${escapeHtml(ev.child)}"
             data-edit-academy="${escapeHtml(ev.academyId)}"
-            style="top:${topPx + 1}px; height:${heightPx}px; left:calc(${leftPct}% + 2px); width:calc(${widthPct}% - 4px); --subj-bg:${theme.bg}; --subj-border:${theme.border}; --subj-text:${theme.text};"
+            style="top:${topPx + 1}px; height:${heightPx}px; left:calc(${leftPct}% + 2px); width:calc(${widthPct}% - 4px); ${subjectStyle}"
             title="${escapeHtml(childName)} - ${escapeHtml(ev.name)} (${ev.start}~${ev.end})"
           >
             <div class="tt-event-top">
@@ -1301,14 +1321,11 @@ function jsonOut_(obj) {
       return;
     }
 
-    const colorMap = buildAcademyColorMap(state.academies);
-
     dom.dailyList.innerHTML = selectedSessions.map((ev) => {
       const childName = CHILDREN[ev.child]?.name || ev.child;
       const dur = formatDuration(ev.start, ev.end);
-      const theme = colorMap[ev.academyId] || SUBJECT_PALETTE[0];
       return `
-        <article class="daily-card child-${escapeHtml(ev.child)}" style="background: linear-gradient(90deg, ${theme.bg} 0%, #ffffff 34%);">
+        <article class="daily-card child-${escapeHtml(ev.child)}">
           <div class="daily-card-main">
             <div class="daily-card-info">
               <div class="daily-card-badges">
@@ -1721,8 +1738,6 @@ function jsonOut_(obj) {
           memo
         };
       }
-      closeModal(dom.academyModal);
-      commitLocalChange(`'${name}' 일정을 수정했습니다.`);
     } else {
       state.academies.push({
         id: uid('acad'),
@@ -1735,9 +1750,18 @@ function jsonOut_(obj) {
         location,
         memo
       });
-      closeModal(dom.academyModal);
-      commitLocalChange(`'${name}' 일정을 추가했습니다.`);
     }
+
+    // 같은 아이의 동일한 과목/학원명 일정들도 같은 색상으로 통일
+    const targetNormName = normalizeSubjectName(name);
+    state.academies.forEach((a) => {
+      if (a.child === child && normalizeSubjectName(a.name) === targetNormName) {
+        a.color = color;
+      }
+    });
+
+    closeModal(dom.academyModal);
+    commitLocalChange(editId ? `'${name}' 일정을 수정했습니다.` : `'${name}' 일정을 추가했습니다.`);
   }
 
   function handleDeleteAcademy(academyId) {
@@ -1871,6 +1895,20 @@ function jsonOut_(obj) {
     dom.colorSwatchGrid.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-color-key]');
       if (btn) selectFormColor(btn.dataset.colorKey);
+    });
+
+    // 새 일정 입력 시 이미 같은 과목명이 있으면 기존 색상 자동 선택
+    dom.inputName.addEventListener('input', () => {
+      if (dom.editAcademyId.value) return;
+      const child = dom.academyForm.querySelector('input[name="child"]:checked')?.value || 'daehyun';
+      const normName = normalizeSubjectName(dom.inputName.value);
+      if (!normName) return;
+      const childAcademies = state.academies.filter((a) => a.child === child);
+      const match = childAcademies.find((a) => normalizeSubjectName(a.name) === normName);
+      if (match) {
+        const theme = buildAcademyColorMap(childAcademies)[match.id];
+        if (theme) selectFormColor(theme.key);
+      }
     });
 
     dom.formDayPills.addEventListener('click', (e) => {
