@@ -33,6 +33,77 @@
     woohyun: { id: 'woohyun', name: '우현' }
   };
 
+  // 과목별 시간표 바탕색 파스텔 팔레트 (화이트 톤에서 한눈에 구분)
+  const SUBJECT_PALETTE = [
+    { key: 'sky',      label: '하늘',   bg: '#e0f2fe', border: '#7dd3fc', text: '#075985' },
+    { key: 'mint',     label: '민트',   bg: '#dcfce7', border: '#86efac', text: '#166534' },
+    { key: 'amber',    label: '레몬',   bg: '#fef3c7', border: '#fcd34d', text: '#92400e' },
+    { key: 'lavender', label: '라벤더', bg: '#f3e8ff', border: '#d8b4fe', text: '#6b21a8' },
+    { key: 'rose',     label: '로즈',   bg: '#ffe4e6', border: '#fda4af', text: '#9f1239' },
+    { key: 'peach',    label: '피치',   bg: '#ffedd5', border: '#fdba74', text: '#9a3412' },
+    { key: 'teal',     label: '청록',   bg: '#ccfbf1', border: '#5eead4', text: '#115e59' },
+    { key: 'indigo',   label: '인디고', bg: '#e0e7ff', border: '#a5b4fc', text: '#3730a3' },
+    { key: 'lime',     label: '라임',   bg: '#ecfccb', border: '#bef264', text: '#3f6212' },
+    { key: 'fuchsia',  label: '라일락', bg: '#fae8ff', border: '#f0abfc', text: '#86198f' }
+  ];
+
+  const SUBJECT_PALETTE_MAP = Object.fromEntries(SUBJECT_PALETTE.map((p) => [p.key, p]));
+
+  function guessColorKeyByName(name) {
+    const n = String(name || '');
+    if (/수학|연산|사고력|셈/.test(n)) return 'sky';
+    if (/영어|회화|파닉스|어학|토플/.test(n)) return 'mint';
+    if (/태권|합기|유도|체육|축구|농구|줄넘기|운동/.test(n)) return 'amber';
+    if (/코딩|컴퓨터|로봇|과학|실험|SW|sw/.test(n)) return 'lavender';
+    if (/피아노|음악|바이올린|플룻|성악|기타|드럼/.test(n)) return 'rose';
+    if (/미술|그림|드로잉|공예|클레이/.test(n)) return 'fuchsia';
+    if (/국어|논술|독서|글쓰기|웅변/.test(n)) return 'teal';
+    if (/한자|역사|사회|중국어|일본어/.test(n)) return 'indigo';
+    if (/수영|발레|댄스|스케이트|인라인/.test(n)) return 'lime';
+    return null;
+  }
+
+  // 모든 학원이 가급적 서로 다른 바탕색을 갖도록 색상 맵 계산
+  function buildAcademyColorMap(academiesList) {
+    const map = {};
+    const used = new Set();
+
+    // 1) 사용자가 직접 선택한 색상 우선 등록
+    academiesList.forEach((a) => {
+      if (a.color && SUBJECT_PALETTE_MAP[a.color]) {
+        map[a.id] = SUBJECT_PALETTE_MAP[a.color];
+        used.add(a.color);
+      }
+    });
+
+    // 2) 미지정 학원은 과목 키워드 추천 -> 이미 쓰인 색이면 안 쓴 색으로 자동 배정
+    academiesList.forEach((a, idx) => {
+      if (map[a.id]) return;
+      const guessed = guessColorKeyByName(a.name);
+      if (guessed && !used.has(guessed)) {
+        map[a.id] = SUBJECT_PALETTE_MAP[guessed];
+        used.add(guessed);
+        return;
+      }
+      const unused = SUBJECT_PALETTE.find((p) => !used.has(p.key));
+      if (unused) {
+        map[a.id] = unused;
+        used.add(unused.key);
+      } else {
+        map[a.id] = SUBJECT_PALETTE[idx % SUBJECT_PALETTE.length];
+      }
+    });
+
+    return map;
+  }
+
+  function pickNextUnusedColorKey() {
+    const colorMap = buildAcademyColorMap(state.academies);
+    const used = new Set(Object.values(colorMap).map((p) => p.key));
+    const unused = SUBJECT_PALETTE.find((p) => !used.has(p.key));
+    return unused ? unused.key : SUBJECT_PALETTE[state.academies.length % SUBJECT_PALETTE.length].key;
+  }
+
   // 월(1) ~ 토(6), 일(0) 순서
   const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
   const DAY_SHORT = { 0: '일', 1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토' };
@@ -245,6 +316,8 @@ function jsonOut_(obj) {
     dom.academyForm = document.getElementById('academyForm');
     dom.editAcademyId = document.getElementById('editAcademyId');
     dom.inputName = document.getElementById('inputName');
+    dom.colorSwatchGrid = document.getElementById('colorSwatchGrid');
+    dom.inputColor = document.getElementById('inputColor');
     dom.btnToggleCustomTimes = document.getElementById('btnToggleCustomTimes');
     dom.simpleScheduleBox = document.getElementById('simpleScheduleBox');
     dom.formDayPills = document.getElementById('formDayPills');
@@ -406,6 +479,7 @@ function jsonOut_(obj) {
         id: 'sample_1',
         child: 'daehyun',
         name: '수학 학원',
+        color: 'sky',
         sessions: [
           { id: 's1', day: 1, start: '15:00', end: '16:30' },
           { id: 's2', day: 3, start: '15:00', end: '16:30' },
@@ -420,6 +494,7 @@ function jsonOut_(obj) {
         id: 'sample_2',
         child: 'daehyun',
         name: '영어 회화',
+        color: 'mint',
         sessions: [
           { id: 's4', day: 2, start: '16:00', end: '17:30' },
           { id: 's5', day: 4, start: '16:00', end: '17:30' }
@@ -433,6 +508,7 @@ function jsonOut_(obj) {
         id: 'sample_3',
         child: 'daehyun',
         name: '코딩 랩',
+        color: 'lavender',
         sessions: [
           { id: 's6', day: 6, start: '10:00', end: '12:00' }
         ],
@@ -445,6 +521,7 @@ function jsonOut_(obj) {
         id: 'sample_4',
         child: 'woohyun',
         name: '태권도',
+        color: 'amber',
         sessions: [
           { id: 's7', day: 1, start: '15:30', end: '16:30' },
           { id: 's8', day: 3, start: '15:30', end: '16:30' },
@@ -459,6 +536,7 @@ function jsonOut_(obj) {
         id: 'sample_5',
         child: 'woohyun',
         name: '피아노',
+        color: 'rose',
         sessions: [
           { id: 's10', day: 2, start: '14:30', end: '15:30' },
           { id: 's11', day: 4, start: '14:30', end: '15:30' }
@@ -472,6 +550,7 @@ function jsonOut_(obj) {
         id: 'sample_6',
         child: 'woohyun',
         name: '창의 미술',
+        color: 'fuchsia',
         sessions: [
           { id: 's12', day: 6, start: '10:30', end: '12:00' }
         ],
@@ -1070,6 +1149,7 @@ function jsonOut_(obj) {
   function renderWeeklyView() {
     const filtered = getFilteredAcademies();
     const sessions = getFlattenedSessions(filtered);
+    const colorMap = buildAcademyColorMap(state.academies);
 
     const visibleDays = WEEK_ORDER;
     const colTemplate = `52px repeat(${visibleDays.length}, minmax(76px, 1fr))`;
@@ -1133,13 +1213,14 @@ function jsonOut_(obj) {
         const leftPct = ev.colIdx * widthPct;
         const childName = CHILDREN[ev.child]?.name || ev.child;
         const isCompact = heightPx < 48 || ev.totalCols > 1;
+        const theme = colorMap[ev.academyId] || SUBJECT_PALETTE[0];
 
         blocksHtml += `
           <button
             type="button"
             class="tt-event child-${escapeHtml(ev.child)}"
             data-edit-academy="${escapeHtml(ev.academyId)}"
-            style="top:${topPx + 1}px; height:${heightPx}px; left:calc(${leftPct}% + 2px); width:calc(${widthPct}% - 4px);"
+            style="top:${topPx + 1}px; height:${heightPx}px; left:calc(${leftPct}% + 2px); width:calc(${widthPct}% - 4px); --subj-bg:${theme.bg}; --subj-border:${theme.border}; --subj-text:${theme.text};"
             title="${escapeHtml(childName)} - ${escapeHtml(ev.name)} (${ev.start}~${ev.end})"
           >
             <div class="tt-event-top">
@@ -1220,11 +1301,14 @@ function jsonOut_(obj) {
       return;
     }
 
+    const colorMap = buildAcademyColorMap(state.academies);
+
     dom.dailyList.innerHTML = selectedSessions.map((ev) => {
       const childName = CHILDREN[ev.child]?.name || ev.child;
       const dur = formatDuration(ev.start, ev.end);
+      const theme = colorMap[ev.academyId] || SUBJECT_PALETTE[0];
       return `
-        <article class="daily-card child-${escapeHtml(ev.child)}">
+        <article class="daily-card child-${escapeHtml(ev.child)}" style="background: linear-gradient(90deg, ${theme.bg} 0%, #ffffff 34%);">
           <div class="daily-card-main">
             <div class="daily-card-info">
               <div class="daily-card-badges">
@@ -1471,6 +1555,28 @@ function jsonOut_(obj) {
     dom.customSessionRows.appendChild(row);
   }
 
+  function initColorSwatches() {
+    dom.colorSwatchGrid.innerHTML = SUBJECT_PALETTE.map(
+      (p) => `
+        <button
+          type="button"
+          class="color-swatch-btn"
+          data-color-key="${p.key}"
+          style="--swatch-bg:${p.bg}; --swatch-border:${p.border}; --swatch-text:${p.text};"
+          title="${p.label}"
+          aria-label="${p.label} 색상"
+        ></button>`
+    ).join('');
+  }
+
+  function selectFormColor(colorKey) {
+    const validKey = SUBJECT_PALETTE_MAP[colorKey] ? colorKey : SUBJECT_PALETTE[0].key;
+    dom.inputColor.value = validKey;
+    dom.colorSwatchGrid.querySelectorAll('.color-swatch-btn').forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.colorKey === validKey);
+    });
+  }
+
   function openAddAcademyModal(presetDay, presetStartTime) {
     dom.academyForm.reset();
     dom.editAcademyId.value = '';
@@ -1482,6 +1588,8 @@ function jsonOut_(obj) {
     const defaultChild = state.filterChild === 'woohyun' ? 'woohyun' : 'daehyun';
     const radio = dom.academyForm.querySelector(`input[name="child"][value="${defaultChild}"]`);
     if (radio) radio.checked = true;
+
+    selectFormColor(pickNextUnusedColorKey());
 
     const startVal = presetStartTime || '15:00';
     const endVal = presetStartTime ? minToTime(timeToMin(presetStartTime) + 60) : '16:30';
@@ -1513,6 +1621,8 @@ function jsonOut_(obj) {
     if (radio) radio.checked = true;
 
     dom.inputName.value = acad.name || '';
+    const currentTheme = buildAcademyColorMap(state.academies)[acad.id] || SUBJECT_PALETTE[0];
+    selectFormColor(acad.color || currentTheme.key);
     dom.inputFee.value = acad.fee ? String(acad.fee) : '';
     dom.inputPayDay.value = acad.payDay ? String(acad.payDay) : '';
     dom.inputLocation.value = acad.location || '';
@@ -1550,6 +1660,7 @@ function jsonOut_(obj) {
     const editId = dom.editAcademyId.value;
     const child = dom.academyForm.querySelector('input[name="child"]:checked')?.value || 'daehyun';
     const name = dom.inputName.value.trim();
+    const color = dom.inputColor.value || pickNextUnusedColorKey();
     const fee = Math.max(0, Number(dom.inputFee.value) || 0);
     const payDay = dom.inputPayDay.value ? Number(dom.inputPayDay.value) : '';
     const location = dom.inputLocation.value.trim();
@@ -1602,6 +1713,7 @@ function jsonOut_(obj) {
           id: editId,
           child,
           name,
+          color,
           sessions,
           fee,
           payDay,
@@ -1616,6 +1728,7 @@ function jsonOut_(obj) {
         id: uid('acad'),
         child,
         name,
+        color,
         sessions,
         fee,
         payDay,
@@ -1755,6 +1868,11 @@ function jsonOut_(obj) {
     dom.btnMobileAdd.addEventListener('click', () => openAddAcademyModal());
 
     // 학원 모달 폼 이벤트
+    dom.colorSwatchGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-color-key]');
+      if (btn) selectFormColor(btn.dataset.colorKey);
+    });
+
     dom.formDayPills.addEventListener('click', (e) => {
       const pill = e.target.closest('.day-pill');
       if (pill) pill.classList.toggle('selected');
@@ -1957,6 +2075,7 @@ function jsonOut_(obj) {
   function init() {
     cacheDom();
     initPayDayOptions();
+    initColorSwatches();
     dom.gasCodePreview.textContent = GAS_SOURCE_CODE;
 
     loadUiPrefs();
