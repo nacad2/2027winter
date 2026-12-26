@@ -168,7 +168,6 @@ function jsonOut_(obj) {
     filterChild: 'all',      // 'all' | 'daehyun' | 'woohyun'
     activeView: 'weekly',    // 'weekly' | 'daily' | 'fees'
     selectedDay: now.getDay(),
-    showSunday: false,
     weeklyMinHour: 13,       // 주간 시간표 빈 슬롯 클릭 계산용
     sync: {
       mode: APP_CONFIG.defaultSyncMode || 'local',
@@ -218,7 +217,6 @@ function jsonOut_(obj) {
 
     // 주간 시간표
     dom.weeklyStats = document.getElementById('weeklyStats');
-    dom.toggleSunday = document.getElementById('toggleSunday');
     dom.timetableGrid = document.getElementById('timetableGrid');
 
     // 요일별 상세
@@ -559,7 +557,6 @@ function jsonOut_(obj) {
         const prefs = JSON.parse(raw);
         if (prefs.activeView) state.activeView = prefs.activeView;
         if (prefs.filterChild) state.filterChild = prefs.filterChild;
-        if (typeof prefs.showSunday === 'boolean') state.showSunday = prefs.showSunday;
       }
     } catch {}
   }
@@ -570,8 +567,7 @@ function jsonOut_(obj) {
         STORAGE_KEY_UI,
         JSON.stringify({
           activeView: state.activeView,
-          filterChild: state.filterChild,
-          showSunday: state.showSunday
+          filterChild: state.filterChild
         })
       );
     } catch {}
@@ -1075,11 +1071,8 @@ function jsonOut_(obj) {
     const filtered = getFilteredAcademies();
     const sessions = getFlattenedSessions(filtered);
 
-    const showSun = state.showSunday;
-    dom.toggleSunday.checked = showSun;
-
-    const visibleDays = showSun ? WEEK_ORDER : WEEK_ORDER.slice(0, 6);
-    const colTemplate = `52px repeat(${visibleDays.length}, minmax(82px, 1fr))`;
+    const visibleDays = WEEK_ORDER;
+    const colTemplate = `52px repeat(${visibleDays.length}, minmax(76px, 1fr))`;
 
     const totalMins = sessions.reduce((acc, s) => acc + Math.max(0, s.endMin - s.startMin), 0);
     const totalH = (totalMins / 60).toFixed(1).replace(/\.0$/, '');
@@ -1602,11 +1595,6 @@ function jsonOut_(obj) {
       }
     }
 
-    if (sessions.some((s) => s.day === 0) && !state.showSunday) {
-      state.showSunday = true;
-      saveUiPrefs();
-    }
-
     if (editId) {
       const idx = state.academies.findIndex((a) => a.id === editId);
       if (idx !== -1) {
@@ -1700,13 +1688,6 @@ function jsonOut_(obj) {
         renderAll();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
-    });
-
-    // 일요일 포함 토글
-    dom.toggleSunday.addEventListener('change', () => {
-      state.showSunday = dom.toggleSunday.checked;
-      saveUiPrefs();
-      renderWeeklyView();
     });
 
     // 주간 시간표 위임 이벤트 (블록 클릭 -> 수정 / 요일 헤더 -> 상세 / 빈 시간 클릭 -> 추가)

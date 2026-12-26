@@ -461,27 +461,6 @@ button {
   color: var(--text-muted);
 }
 
-.toggle-weekend {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  cursor: pointer;
-  padding: 6px 10px;
-  border-radius: var(--radius-full);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-light);
-}
-
-.toggle-weekend input {
-  accent-color: var(--primary);
-  width: 15px;
-  height: 15px;
-  margin: 0;
-}
-
 .timetable-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-light);
