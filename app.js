@@ -1,6 +1,6 @@
 /**
  * 우리 아이 학원 노트 (대현 · 우현)
- * 학원 스케줄 & 학원비 관리 + 다중 사용자 실시간 동기화
+ * 학원 스케줄 관리 + 다중 사용자 실시간 동기화
  */
 
 (function () {
@@ -133,7 +133,7 @@
     6: '토요일'
   };
 
-  const HOUR_HEIGHT = 60;      // 주간 시간표 1시간 높이(px)
+  const HOUR_HEIGHT = 40;      // 주간 시간표 1시간 높이(px) - 한눈에 보기 최적화
   const SHEETS_POLL_MS = 4000; // 구글 시트 실시간 감지 주기 (4초)
   const FB_RECONNECT_MS = 3000;
 
@@ -146,7 +146,6 @@
 
 const SHEET_DATA = '_AppData';
 const SHEET_SCHEDULE = '주간_학원시간표';
-const SHEET_FEES = '월별_학원비';
 
 function doGet(e) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -192,7 +191,6 @@ function writeReadableSheets_(ss, academies) {
   const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
   const childNames = { daehyun: '대현', woohyun: '우현' };
 
-  // 1) 주간 시간표 시트 자동 정리
   const schedSheet = getOrCreateSheet_(ss, SHEET_SCHEDULE);
   schedSheet.clear();
   const schedRows = [['아이', '과목/학원명', '요일', '시작시간', '종료시간', '위치', '메모']];
@@ -212,24 +210,6 @@ function writeReadableSheets_(ss, academies) {
   schedSheet.getRange(1, 1, schedRows.length, 7).setValues(schedRows);
   schedSheet.getRange(1, 1, 1, 7).setFontWeight('bold');
   schedSheet.autoResizeColumns(1, 7);
-
-  // 2) 월 학원비 시트 자동 정리
-  const feeSheet = getOrCreateSheet_(ss, SHEET_FEES);
-  feeSheet.clear();
-  const feeRows = [['아이', '과목/학원명', '수업요일', '월 학원비(원)', '결제일']];
-  academies.forEach(function (a) {
-    const days = (a.sessions || []).map(function (s) { return dayNames[s.day]; }).join(', ');
-    feeRows.push([
-      childNames[a.child] || a.child,
-      a.name || '',
-      days,
-      Number(a.fee) || 0,
-      a.payDay ? ('매월 ' + a.payDay + '일') : '-'
-    ]);
-  });
-  feeSheet.getRange(1, 1, feeRows.length, 5).setValues(feeRows);
-  feeSheet.getRange(1, 1, 1, 5).setFontWeight('bold');
-  feeSheet.autoResizeColumns(1, 5);
 }
 
 function getOrCreateSheet_(ss, name) {
@@ -253,7 +233,7 @@ function jsonOut_(obj) {
     updatedAt: 0,
     localRevision: 0,        // 로컬 수정 횟수 (오래된 원격 응답 덮어쓰기 방지)
     filterChild: 'all',      // 'all' | 'daehyun' | 'woohyun'
-    activeView: 'weekly',    // 'weekly' | 'daily' | 'fees'
+    activeView: 'weekly',    // 'weekly' | 'daily'
     selectedDay: now.getDay(),
     weeklyMinHour: 13,       // 주간 시간표 빈 슬롯 클릭 계산용
     sync: {
@@ -300,7 +280,6 @@ function jsonOut_(obj) {
     dom.viewTabs = document.querySelectorAll('.view-tab, .bottom-nav-item');
     dom.viewWeekly = document.getElementById('viewWeekly');
     dom.viewDaily = document.getElementById('viewDaily');
-    dom.viewFees = document.getElementById('viewFees');
 
     // 주간 시간표
     dom.weeklyStats = document.getElementById('weeklyStats');
@@ -311,20 +290,6 @@ function jsonOut_(obj) {
     dom.dailyTitle = document.getElementById('dailyTitle');
     dom.dailyCountBadge = document.getElementById('dailyCountBadge');
     dom.dailyList = document.getElementById('dailyList');
-
-    // 학원비
-    dom.feeSummaryLabel = document.getElementById('feeSummaryLabel');
-    dom.feeTotalAmount = document.getElementById('feeTotalAmount');
-    dom.feeAcademyCount = document.getElementById('feeAcademyCount');
-    dom.feeRatioWrap = document.getElementById('feeRatioWrap');
-    dom.feeRatioDaehyun = document.getElementById('feeRatioDaehyun');
-    dom.feeRatioWoohyun = document.getElementById('feeRatioWoohyun');
-    dom.feeChildSplit = document.getElementById('feeChildSplit');
-    dom.feeDaehyunCount = document.getElementById('feeDaehyunCount');
-    dom.feeWoohyunCount = document.getElementById('feeWoohyunCount');
-    dom.feeDaehyunTotal = document.getElementById('feeDaehyunTotal');
-    dom.feeWoohyunTotal = document.getElementById('feeWoohyunTotal');
-    dom.feeList = document.getElementById('feeList');
 
     // 학원 추가/수정 모달
     dom.academyModal = document.getElementById('academyModal');
@@ -342,8 +307,6 @@ function jsonOut_(obj) {
     dom.customScheduleBox = document.getElementById('customScheduleBox');
     dom.customSessionRows = document.getElementById('customSessionRows');
     dom.btnAddSessionRow = document.getElementById('btnAddSessionRow');
-    dom.inputFee = document.getElementById('inputFee');
-    dom.inputPayDay = document.getElementById('inputPayDay');
     dom.inputLocation = document.getElementById('inputLocation');
     dom.inputMemo = document.getElementById('inputMemo');
     dom.formError = document.getElementById('formError');
@@ -417,11 +380,6 @@ function jsonOut_(obj) {
     if (h > 0 && m > 0) return `${h}시간 ${m}분`;
     if (h > 0) return `${h}시간`;
     return `${m}분`;
-  }
-
-  function formatCurrency(num) {
-    const n = Number(num) || 0;
-    return `${n.toLocaleString('ko-KR')}원`;
   }
 
   function formatClock(ts) {
@@ -501,8 +459,6 @@ function jsonOut_(obj) {
           { id: 's2', day: 3, start: '15:00', end: '16:30' },
           { id: 's3', day: 5, start: '15:00', end: '16:30' }
         ],
-        fee: 320000,
-        payDay: 5,
         location: '센트럴타워 4층',
         memo: '오답노트 지참'
       },
@@ -515,8 +471,6 @@ function jsonOut_(obj) {
           { id: 's4', day: 2, start: '16:00', end: '17:30' },
           { id: 's5', day: 4, start: '16:00', end: '17:30' }
         ],
-        fee: 260000,
-        payDay: 10,
         location: '글로벌어학원 2층',
         memo: '단어 시험 있는 날'
       },
@@ -528,8 +482,6 @@ function jsonOut_(obj) {
         sessions: [
           { id: 's6', day: 6, start: '10:00', end: '12:00' }
         ],
-        fee: 180000,
-        payDay: 15,
         location: '미래SW교육원',
         memo: '노트북 챙기기'
       },
@@ -543,8 +495,6 @@ function jsonOut_(obj) {
           { id: 's8', day: 3, start: '15:30', end: '16:30' },
           { id: 's9', day: 5, start: '15:30', end: '16:30' }
         ],
-        fee: 150000,
-        payDay: 5,
         location: '용인대 태권도장',
         memo: '셔틀 15:15 정문 탑승'
       },
@@ -557,8 +507,6 @@ function jsonOut_(obj) {
           { id: 's10', day: 2, start: '14:30', end: '15:30' },
           { id: 's11', day: 4, start: '14:30', end: '15:30' }
         ],
-        fee: 160000,
-        payDay: 10,
         location: '하모니 음악학원',
         memo: '체르니 교재'
       },
@@ -570,8 +518,6 @@ function jsonOut_(obj) {
         sessions: [
           { id: 's12', day: 6, start: '10:30', end: '12:00' }
         ],
-        fee: 140000,
-        payDay: 20,
         location: '아뜰리에 미술',
         memo: '앞치마 학원 보관'
       }
@@ -650,7 +596,9 @@ function jsonOut_(obj) {
       const raw = localStorage.getItem(STORAGE_KEY_UI);
       if (raw) {
         const prefs = JSON.parse(raw);
-        if (prefs.activeView) state.activeView = prefs.activeView;
+        if (prefs.activeView === 'weekly' || prefs.activeView === 'daily') {
+          state.activeView = prefs.activeView;
+        }
         if (prefs.filterChild) state.filterChild = prefs.filterChild;
       }
     } catch {}
@@ -758,7 +706,7 @@ function jsonOut_(obj) {
   }
 
   function flashUpdatedUi() {
-    document.querySelectorAll('.tt-event, .daily-card, .fee-card').forEach((el) => {
+    document.querySelectorAll('.tt-event, .daily-card').forEach((el) => {
       el.classList.remove('is-remote-flash');
       void el.offsetWidth;
       el.classList.add('is-remote-flash');
@@ -1073,8 +1021,6 @@ function jsonOut_(obj) {
           end: sess.end,
           startMin: timeToMin(sess.start),
           endMin: timeToMin(sess.end),
-          fee: Number(acad.fee) || 0,
-          payDay: acad.payDay || '',
           location: acad.location || '',
           memo: acad.memo || ''
         });
@@ -1114,7 +1060,6 @@ function jsonOut_(obj) {
 
     dom.viewWeekly.classList.toggle('active', state.activeView === 'weekly');
     dom.viewDaily.classList.toggle('active', state.activeView === 'daily');
-    dom.viewFees.classList.toggle('active', state.activeView === 'fees');
   }
 
   /* ========================================================================
@@ -1169,22 +1114,30 @@ function jsonOut_(obj) {
     const colorMap = useSubjectColors ? buildAcademyColorMap(filtered) : {};
 
     const visibleDays = WEEK_ORDER;
-    const colTemplate = `52px repeat(${visibleDays.length}, minmax(76px, 1fr))`;
+    const colTemplate = `var(--tt-time-w) repeat(${visibleDays.length}, minmax(0, 1fr))`;
 
     const totalMins = sessions.reduce((acc, s) => acc + Math.max(0, s.endMin - s.startMin), 0);
     const totalH = (totalMins / 60).toFixed(1).replace(/\.0$/, '');
     dom.weeklyStats.textContent = `주 ${sessions.length}회 · 총 ${totalH}시간`;
 
+    // 등록된 일정의 실제 시작~종료 시간 범위에 딱 맞게 여백 최소화
     let minHour = 13;
     let maxHour = 20;
-    sessions.forEach((s) => {
-      const sh = Math.floor(s.startMin / 60);
-      const eh = Math.ceil(s.endMin / 60);
-      if (sh < minHour) minHour = Math.max(7, sh);
-      if (eh > maxHour) maxHour = Math.min(23, eh);
-    });
+    if (sessions.length > 0) {
+      minHour = 23;
+      maxHour = 7;
+      sessions.forEach((s) => {
+        const sh = Math.floor(s.startMin / 60);
+        const eh = Math.ceil(s.endMin / 60);
+        if (sh < minHour) minHour = Math.max(6, sh);
+        if (eh > maxHour) maxHour = Math.min(24, eh);
+      });
+      if (maxHour - minHour < 5) {
+        maxHour = Math.min(24, minHour + 5);
+      }
+    }
     state.weeklyMinHour = minHour;
-    const totalHours = Math.max(6, maxHour - minHour);
+    const totalHours = Math.max(5, maxHour - minHour);
     const bodyHeight = totalHours * HOUR_HEIGHT;
 
     const today = new Date();
@@ -1192,7 +1145,7 @@ function jsonOut_(obj) {
     const nowMin = today.getHours() * 60 + today.getMinutes();
 
     let headerHtml = `<div class="tt-header-row" style="grid-template-columns: ${colTemplate}">`;
-    headerHtml += `<div class="tt-corner">시간</div>`;
+    headerHtml += `<div class="tt-corner">시</div>`;
     visibleDays.forEach((d) => {
       const isToday = d === todayDay;
       const cls = [
@@ -1213,7 +1166,7 @@ function jsonOut_(obj) {
     for (let h = minHour; h <= maxHour; h++) {
       const top = (h - minHour) * HOUR_HEIGHT;
       if (h < maxHour) {
-        timeLabelsHtml += `<div class="tt-hour-label" style="top: ${top + 10}px">${String(h).padStart(2, '0')}:00</div>`;
+        timeLabelsHtml += `<div class="tt-hour-label" style="top: ${top + 8}px">${String(h).padStart(2, '0')}</div>`;
       }
     }
 
@@ -1225,10 +1178,11 @@ function jsonOut_(obj) {
       let blocksHtml = '';
       dayEvents.forEach((ev) => {
         const topPx = ((ev.startMin - minHour * 60) / 60) * HOUR_HEIGHT;
-        const heightPx = Math.max(30, ((ev.endMin - ev.startMin) / 60) * HOUR_HEIGHT - 2);
+        const heightPx = Math.max(22, ((ev.endMin - ev.startMin) / 60) * HOUR_HEIGHT - 2);
         const widthPct = 100 / ev.totalCols;
         const leftPct = ev.colIdx * widthPct;
         const childName = CHILDREN[ev.child]?.name || ev.child;
+        const isTiny = heightPx < 30;
         const isCompact = heightPx < 48 || ev.totalCols > 1;
         const theme = useSubjectColors ? (colorMap[ev.academyId] || SUBJECT_PALETTE[0]) : null;
         const subjectStyle = theme
@@ -1238,16 +1192,16 @@ function jsonOut_(obj) {
         blocksHtml += `
           <button
             type="button"
-            class="tt-event child-${escapeHtml(ev.child)}"
+            class="tt-event child-${escapeHtml(ev.child)} ${isTiny ? 'is-tiny' : ''}"
             data-edit-academy="${escapeHtml(ev.academyId)}"
-            style="top:${topPx + 1}px; height:${heightPx}px; left:calc(${leftPct}% + 2px); width:calc(${widthPct}% - 4px); ${subjectStyle}"
+            style="top:${topPx + 1}px; height:${heightPx}px; left:calc(${leftPct}% + 1px); width:calc(${widthPct}% - 2px); ${subjectStyle}"
             title="${escapeHtml(childName)} - ${escapeHtml(ev.name)} (${ev.start}~${ev.end})"
           >
             <div class="tt-event-top">
-              ${state.filterChild === 'all' ? `<span class="tt-event-child">${escapeHtml(childName)}</span>` : ''}
+              ${state.filterChild === 'all' ? `<span class="tt-event-child">${escapeHtml(childName[0])}</span>` : ''}
               <span class="tt-event-title">${escapeHtml(ev.name)}</span>
             </div>
-            <span class="tt-event-time">${ev.start}~${ev.end}</span>
+            ${!isTiny ? `<span class="tt-event-time">${ev.start}~${ev.end}</span>` : ''}
             ${!isCompact && ev.location ? `<span class="tt-event-loc">${escapeHtml(ev.location)}</span>` : ''}
           </button>`;
       });
@@ -1334,7 +1288,6 @@ function jsonOut_(obj) {
                   ${escapeHtml(childName)}
                 </span>
                 ${dur ? `<span class="duration-tag">${dur}</span>` : ''}
-                ${ev.fee > 0 ? `<span class="fee-mini-tag">월 ${formatCurrency(ev.fee)}</span>` : ''}
               </div>
               <h3 class="daily-card-title">${escapeHtml(ev.name)}</h3>
               <div class="daily-card-time">
@@ -1354,86 +1307,6 @@ function jsonOut_(obj) {
             <button type="button" class="card-action-btn btn-card-delete" data-delete-session="${escapeHtml(ev.academyId)}|${escapeHtml(ev.sessionId)}">삭제</button>
           </div>
         </article>`;
-    }).join('');
-  }
-
-  /* ========================================================================
-     렌더링 - 3. 학원비 요약 보기 (월별 납부 체크 없음)
-     ======================================================================== */
-
-  function renderFeesView() {
-    const filtered = getFilteredAcademies();
-    const filterTitle = state.filterChild === 'all'
-      ? '월 총 학원비 (대현 · 우현)'
-      : `${CHILDREN[state.filterChild].name} 월 총 학원비`;
-    dom.feeSummaryLabel.textContent = filterTitle;
-
-    const totalFee = filtered.reduce((acc, a) => acc + (Number(a.fee) || 0), 0);
-    dom.feeTotalAmount.textContent = formatCurrency(totalFee);
-    dom.feeAcademyCount.textContent = `총 ${filtered.length}개 학원`;
-
-    const daehyunList = state.academies.filter((a) => a.child === 'daehyun');
-    const woohyunList = state.academies.filter((a) => a.child === 'woohyun');
-    const daehyunSum = daehyunList.reduce((acc, a) => acc + (Number(a.fee) || 0), 0);
-    const woohyunSum = woohyunList.reduce((acc, a) => acc + (Number(a.fee) || 0), 0);
-    const allSum = daehyunSum + woohyunSum;
-
-    dom.feeDaehyunCount.textContent = `${daehyunList.length}개`;
-    dom.feeWoohyunCount.textContent = `${woohyunList.length}개`;
-    dom.feeDaehyunTotal.textContent = formatCurrency(daehyunSum);
-    dom.feeWoohyunTotal.textContent = formatCurrency(woohyunSum);
-
-    const dPct = allSum > 0 ? Math.round((daehyunSum / allSum) * 100) : 50;
-    const wPct = allSum > 0 ? 100 - dPct : 50;
-    dom.feeRatioDaehyun.style.width = `${dPct}%`;
-    dom.feeRatioWoohyun.style.width = `${wPct}%`;
-
-    const showSplit = state.filterChild === 'all';
-    dom.feeRatioWrap.classList.toggle('hidden', !showSplit || allSum === 0);
-    dom.feeChildSplit.classList.toggle('hidden', !showSplit);
-
-    if (!filtered.length) {
-      dom.feeList.innerHTML = `
-        <div class="empty-state">
-          <h3>등록된 학원이 없습니다</h3>
-          <p>학원 일정을 추가하면서 월 학원비를 함께 입력해 보세요.</p>
-        </div>`;
-      return;
-    }
-
-    const sorted = [...filtered].sort((a, b) => {
-      if (a.child !== b.child) return a.child.localeCompare(b.child);
-      return (Number(b.fee) || 0) - (Number(a.fee) || 0) || a.name.localeCompare(b.name, 'ko');
-    });
-
-    dom.feeList.innerHTML = sorted.map((a) => {
-      const childName = CHILDREN[a.child]?.name || a.child;
-      const uniqueDays = [...new Set((a.sessions || []).map((s) => Number(s.day)))]
-        .sort((x, y) => WEEK_ORDER.indexOf(x) - WEEK_ORDER.indexOf(y))
-        .map((d) => DAY_SHORT[d])
-        .join('·');
-
-      return `
-        <div class="fee-card">
-          <div class="fee-card-left">
-            <div class="fee-card-top">
-              <span class="child-tag tag-${escapeHtml(a.child)}">
-                <span class="dot dot-${escapeHtml(a.child)}"></span>
-                ${escapeHtml(childName)}
-              </span>
-              <h4 class="fee-card-name">${escapeHtml(a.name)}</h4>
-            </div>
-            <div class="fee-card-sub">
-              <span>${uniqueDays ? `주 ${a.sessions.length}회 (${uniqueDays})` : '요일 미지정'}</span>
-              ${a.payDay ? `<span>매월 ${a.payDay}일 결제</span>` : ''}
-            </div>
-          </div>
-
-          <div class="fee-card-right">
-            <div class="fee-card-price">${formatCurrency(a.fee)}</div>
-            <button type="button" class="btn-fee-edit" data-edit-academy="${escapeHtml(a.id)}">수정</button>
-          </div>
-        </div>`;
     }).join('');
   }
 
@@ -1492,7 +1365,6 @@ function jsonOut_(obj) {
     renderHeaderAndCounts();
     renderWeeklyView();
     renderDailyView();
-    renderFeesView();
     renderSyncUi();
   }
 
@@ -1640,8 +1512,6 @@ function jsonOut_(obj) {
     dom.inputName.value = acad.name || '';
     const currentTheme = buildAcademyColorMap(state.academies)[acad.id] || SUBJECT_PALETTE[0];
     selectFormColor(acad.color || currentTheme.key);
-    dom.inputFee.value = acad.fee ? String(acad.fee) : '';
-    dom.inputPayDay.value = acad.payDay ? String(acad.payDay) : '';
     dom.inputLocation.value = acad.location || '';
     dom.inputMemo.value = acad.memo || '';
 
@@ -1678,8 +1548,6 @@ function jsonOut_(obj) {
     const child = dom.academyForm.querySelector('input[name="child"]:checked')?.value || 'daehyun';
     const name = dom.inputName.value.trim();
     const color = dom.inputColor.value || pickNextUnusedColorKey();
-    const fee = Math.max(0, Number(dom.inputFee.value) || 0);
-    const payDay = dom.inputPayDay.value ? Number(dom.inputPayDay.value) : '';
     const location = dom.inputLocation.value.trim();
     const memo = dom.inputMemo.value.trim();
 
@@ -1732,8 +1600,6 @@ function jsonOut_(obj) {
           name,
           color,
           sessions,
-          fee,
-          payDay,
           location,
           memo
         };
@@ -1745,8 +1611,6 @@ function jsonOut_(obj) {
         name,
         color,
         sessions,
-        fee,
-        payDay,
         location,
         memo
       });
@@ -1767,7 +1631,7 @@ function jsonOut_(obj) {
   function handleDeleteAcademy(academyId) {
     const acad = state.academies.find((a) => a.id === academyId);
     if (!acad) return;
-    if (!confirm(`'${acad.name}' 학원의 모든 요일 일정과 학원비 정보를 삭제할까요?`)) return;
+    if (!confirm(`'${acad.name}' 학원의 모든 요일 일정을 삭제할까요?`)) return;
     state.academies = state.academies.filter((a) => a.id !== academyId);
     closeModal(dom.academyModal);
     commitLocalChange(`'${acad.name}' 일정을 삭제했습니다.`);
@@ -1798,14 +1662,6 @@ function jsonOut_(obj) {
   /* ========================================================================
      이벤트 바인딩
      ======================================================================== */
-
-  function initPayDayOptions() {
-    let html = '<option value="">미지정</option>';
-    for (let d = 1; d <= 31; d++) {
-      html += `<option value="${d}">매월 ${d}일</option>`;
-    }
-    dom.inputPayDay.innerHTML = html;
-  }
 
   function bindEvents() {
     // 아이별 필터 탭
@@ -1876,14 +1732,6 @@ function jsonOut_(obj) {
       const addDayBtn = e.target.closest('[data-add-for-day]');
       if (addDayBtn) {
         openAddAcademyModal(Number(addDayBtn.dataset.addForDay));
-      }
-    });
-
-    // 학원비 카드 수정 버튼
-    dom.feeList.addEventListener('click', (e) => {
-      const editBtn = e.target.closest('[data-edit-academy]');
-      if (editBtn) {
-        openEditAcademyModal(editBtn.dataset.editAcademy);
       }
     });
 
@@ -2082,7 +1930,7 @@ function jsonOut_(obj) {
     });
 
     dom.btnClearAll.addEventListener('click', () => {
-      if (!confirm('등록된 모든 학원 일정과 학원비 내역을 비울까요?')) return;
+      if (!confirm('등록된 모든 학원 일정을 비울까요?')) return;
       state.academies = [];
       commitLocalChange('모든 데이터를 비웠습니다.');
       closeModal(dom.syncModal);
@@ -2112,7 +1960,6 @@ function jsonOut_(obj) {
 
   function init() {
     cacheDom();
-    initPayDayOptions();
     initColorSwatches();
     dom.gasCodePreview.textContent = GAS_SOURCE_CODE;
 
