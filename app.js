@@ -1111,7 +1111,16 @@ function jsonOut_(obj) {
     const filtered = getFilteredAcademies();
     const sessions = getFlattenedSessions(filtered);
     const useSubjectColors = state.filterChild !== 'all';
+    const isAllWide = state.filterChild === 'all';
     const colorMap = useSubjectColors ? buildAcademyColorMap(filtered) : {};
+
+    dom.timetableGrid.classList.toggle('is-all-wide', isAllWide);
+    const hintEl = dom.viewWeekly.querySelector('.mobile-hint');
+    if (hintEl) {
+      hintEl.textContent = isAllWide
+        ? '좌우로 밀어 월~일 전체를 확인하고, 블록을 누르면 수정·삭제할 수 있어요.'
+        : '일정 블록을 누르면 수정·삭제, 빈 시간대를 누르면 바로 새 일정을 추가할 수 있어요.';
+    }
 
     const visibleDays = WEEK_ORDER;
     const colTemplate = `var(--tt-time-w) repeat(${visibleDays.length}, minmax(0, 1fr))`;

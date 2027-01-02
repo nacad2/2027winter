@@ -488,6 +488,10 @@ button {
   flex-direction: column;
 }
 
+.timetable-grid.is-all-wide {
+  min-width: 640px;
+}
+
 .tt-header-row {
   display: grid;
   border-bottom: 1px solid var(--border-light);
@@ -499,6 +503,10 @@ button {
 
 .tt-corner {
   width: var(--tt-time-w);
+  position: sticky;
+  left: 0;
+  z-index: 12;
+  background: #fafcff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -558,9 +566,11 @@ button {
 
 .tt-time-col {
   width: var(--tt-time-w);
+  position: sticky;
+  left: 0;
+  z-index: 11;
   border-right: 1px solid var(--border-subtle);
   background: #fcfdff;
-  position: relative;
 }
 
 .tt-hour-label {
@@ -753,6 +763,29 @@ button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.is-all-wide .tt-event {
+  padding: 3px 4px;
+}
+
+.is-all-wide .tt-event-top {
+  align-items: flex-start;
+}
+
+.is-all-wide .tt-event-title {
+  font-size: 0.72rem;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: keep-all;
+}
+
+.is-all-wide .tt-event-time {
+  font-size: 0.62rem;
+  letter-spacing: -0.01em;
+  margin-top: 1px;
 }
 
 .tt-event-time {
