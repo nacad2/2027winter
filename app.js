@@ -1111,19 +1111,28 @@ function jsonOut_(obj) {
     const filtered = getFilteredAcademies();
     const sessions = getFlattenedSessions(filtered);
     const useSubjectColors = state.filterChild !== 'all';
-    const isAllWide = state.filterChild === 'all';
+    const isAllAdaptive = state.filterChild === 'all';
     const colorMap = useSubjectColors ? buildAcademyColorMap(filtered) : {};
 
-    dom.timetableGrid.classList.toggle('is-all-wide', isAllWide);
+    dom.timetableGrid.classList.toggle('is-all-adaptive', isAllAdaptive);
     const hintEl = dom.viewWeekly.querySelector('.mobile-hint');
     if (hintEl) {
-      hintEl.textContent = isAllWide
-        ? '좌우로 밀어 월~일 전체를 확인하고, 블록을 누르면 수정·삭제할 수 있어요.'
-        : '일정 블록을 누르면 수정·삭제, 빈 시간대를 누르면 바로 새 일정을 추가할 수 있어요.';
+      hintEl.textContent = '일정 블록을 누르면 수정·삭제, 빈 시간대를 누르면 바로 새 일정을 추가할 수 있어요.';
     }
 
     const visibleDays = WEEK_ORDER;
-    const colTemplate = `var(--tt-time-w) repeat(${visibleDays.length}, minmax(0, 1fr))`;
+    const dayLayouts = {};
+    const dayColWeights = visibleDays.map((d) => {
+      const evs = computeOverlapLayout(sessions.filter((s) => s.day === d));
+      dayLayouts[d] = evs;
+      if (!isAllAdaptive) return 'minmax(0, 1fr)';
+      const maxCols = evs.reduce((m, e) => Math.max(m, e.totalCols), 0);
+      if (maxCols === 0) return 'minmax(0, 0.55fr)';
+      if (maxCols === 1) return 'minmax(0, 0.9fr)';
+      const weight = (2.4 + Math.max(0, maxCols - 2) * 0.65).toFixed(2);
+      return `minmax(0, ${weight}fr)`;
+    });
+    const colTemplate = `var(--tt-time-w) ${dayColWeights.join(' ')}`;
 
     const totalMins = sessions.reduce((acc, s) => acc + Math.max(0, s.endMin - s.startMin), 0);
     const totalH = (totalMins / 60).toFixed(1).replace(/\.0$/, '');
@@ -1155,10 +1164,11 @@ function jsonOut_(obj) {
 
     let headerHtml = `<div class="tt-header-row" style="grid-template-columns: ${colTemplate}">`;
     headerHtml += `<div class="tt-corner">시</div>`;
-    visibleDays.forEach((d) => {
+    visibleDays.forEach((d, idx) => {
       const isToday = d === todayDay;
       const cls = [
         'tt-day-head',
+        idx % 2 === 1 ? 'is-alt-col' : '',
         isToday ? 'is-today' : '',
         d === 6 ? 'is-sat' : '',
         d === 0 ? 'is-sun' : ''
@@ -1180,9 +1190,9 @@ function jsonOut_(obj) {
     }
 
     let dayColsHtml = '';
-    visibleDays.forEach((d) => {
+    visibleDays.forEach((d, idx) => {
       const isToday = d === todayDay;
-      const dayEvents = computeOverlapLayout(sessions.filter((s) => s.day === d));
+      const dayEvents = dayLayouts[d] || [];
 
       let blocksHtml = '';
       dayEvents.forEach((ev) => {
@@ -1193,6 +1203,8 @@ function jsonOut_(obj) {
         const childName = CHILDREN[ev.child]?.name || ev.child;
         const isTiny = heightPx < 30;
         const isCompact = heightPx < 48 || ev.totalCols > 1;
+        const showChildBadge = isAllAdaptive && ev.totalCols > 1;
+        const timeText = isAllAdaptive ? ev.start : `${ev.start}~${ev.end}`;
         const theme = useSubjectColors ? (colorMap[ev.academyId] || SUBJECT_PALETTE[0]) : null;
         const subjectStyle = theme
           ? `background-color:${theme.bg}; border-top-color:${theme.border}; border-right-color:${theme.border}; border-bottom-color:${theme.border}; color:${theme.text};`
@@ -1203,14 +1215,14 @@ function jsonOut_(obj) {
             type="button"
             class="tt-event child-${escapeHtml(ev.child)} ${isTiny ? 'is-tiny' : ''}"
             data-edit-academy="${escapeHtml(ev.academyId)}"
-            style="top:${topPx + 1}px; height:${heightPx}px; left:calc(${leftPct}% + 1px); width:calc(${widthPct}% - 2px); ${subjectStyle}"
+            style="top:${topPx + 1}px; height:${heightPx}px; left:calc(${leftPct}% + 1.5px); width:calc(${widthPct}% - 3px); ${subjectStyle}"
             title="${escapeHtml(childName)} - ${escapeHtml(ev.name)} (${ev.start}~${ev.end})"
           >
             <div class="tt-event-top">
-              ${state.filterChild === 'all' ? `<span class="tt-event-child">${escapeHtml(childName[0])}</span>` : ''}
+              ${showChildBadge ? `<span class="tt-event-child">${escapeHtml(childName[0])}</span>` : ''}
               <span class="tt-event-title">${escapeHtml(ev.name)}</span>
             </div>
-            ${!isTiny ? `<span class="tt-event-time">${ev.start}~${ev.end}</span>` : ''}
+            ${!isTiny ? `<span class="tt-event-time">${timeText}</span>` : ''}
             ${!isCompact && ev.location ? `<span class="tt-event-loc">${escapeHtml(ev.location)}</span>` : ''}
           </button>`;
       });
@@ -1221,8 +1233,9 @@ function jsonOut_(obj) {
         nowLineHtml = `<div class="tt-now-line" style="top:${nowTop}px"></div>`;
       }
 
+      const colCls = ['tt-day-col', idx % 2 === 1 ? 'is-alt-col' : '', isToday ? 'is-today' : ''].filter(Boolean).join(' ');
       dayColsHtml += `
-        <div class="tt-day-col ${isToday ? 'is-today' : ''}" data-day-col="${d}" style="height:${bodyHeight}px; background-size: 100% ${HOUR_HEIGHT}px;">
+        <div class="${colCls}" data-day-col="${d}" style="height:${bodyHeight}px; background-size: 100% ${HOUR_HEIGHT}px;">
           ${nowLineHtml}
           ${blocksHtml}
         </div>`;
